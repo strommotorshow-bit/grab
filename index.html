@@ -170,7 +170,7 @@ const locName = c => { const l = (S.boot ? S.boot.locations : []).find(x => x.co
 
 // เปิดจาก grab.stromthailand.com → เรียกระบบหลังบ้านด้วย fetch โดยไม่ส่งคุกกี้ Google (กันปัญหาล็อกอินหลายบัญชี)
 // เปิดจากลิงก์ script.google.com → ใช้ google.script.run เหมือนเดิม
-const APP_VER = '2026-12-07a';
+const APP_VER = '2026-12-07b';
 // หน้าผู้ช่วยถาม-ตอบข้อมูลบน Claude (เปิดในแท็บใหม่ ต้องล็อกอิน Claude และเชื่อม Google Drive)
 const AI_URL = 'https://claude.ai/artifact/WZ3vm8gcZC22vUyhxVbZMm';
 const aiItem = sub => `<a class="item" href="${AI_URL}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><div><div class="l1">&#x1F4AC; ถามผู้ช่วย Grab Fleet</div><div class="l2">${sub}</div></div><div>&#x2197;</div></a>`;
@@ -615,15 +615,19 @@ SCREENS.legacy = async () => {
   try { S.lg = await api('getLegacyStatus'); lgRender(); } catch (e) { fail(e); }
 };
 function lgRender() {
-  const d = S.lg, l = d.last || {};
-  show(`<div class="card"><div class="row" style="justify-content:space-between"><b>ดึงข้อมูลอัตโนมัติทุกวัน 05:30</b><span class="pill ${d.on && d.scheduled ? 'ok' : ''}">${d.on && d.scheduled ? 'เปิดอยู่' : 'ปิด'}</span></div>
-    <p class="hint">ระบบอ่านไฟล์ AppSheet ทั้ง 18 สาขาโดยตรง แล้วอัปเดตสัญญา ผู้เช่า และรถ เข้าระบบใหม่ทุกเช้า โดย<b>ไม่ทับ</b>งานที่ทำในระบบใหม่แล้ว (สัญญาที่ทำ/ต่อ/คืน/ยกเลิก/ยึดในระบบใหม่ รถที่โยกสาขา เคลม หรือติดตามยึด)</p>
-    <div class="row" style="flex-wrap:wrap"><button class="btn" onclick="lgSync()">ดึงข้อมูลตอนนี้</button>
+  const d = S.lg, l = d.last || {}, run = d.running;
+  const tm = a => a ? th(a) + ' ' + String(a).slice(11, 16) + ' น.' : '';
+  show(`${run ? `<div class="alert info mt">&#x23F3; กำลังดึงข้อมูลเบื้องหลัง (เริ่ม ${esc(tm(run.started))}) · ${run.phase === 'apply' ? 'อ่านครบ ' + run.of + ' สาขาแล้ว กำลังรวมข้อมูลและเขียนลงระบบ' : 'อ่านแล้ว ' + run.read + '/' + run.of + ' สาขา' + (run.current ? ' · กำลังอ่าน ' + esc(run.current) : '')} · <a href="#" onclick="RCACHE.clear();go('legacy',null,false);return false">รีเฟรช</a></div>` : ''}
+    ${d.killed ? `<div class="alert bad mt">รอบล่าสุดถูกตัดกลางคัน: ${esc(d.killed)} — ระบบเขียนข้อมูลแบบทับ ข้อมูลเดิมไม่หาย กด "ดึงข้อมูลตอนนี้" เพื่อดึงใหม่</div>` : ''}
+    <div class="card"><div class="row" style="justify-content:space-between"><b>ดึงข้อมูลอัตโนมัติทุกวัน 05:30</b><span class="pill ${d.on && d.scheduled ? 'ok' : ''}">${d.on && d.scheduled ? 'เปิดอยู่' : 'ปิด'}</span></div>
+    <p class="hint">ระบบอ่านไฟล์ AppSheet ทั้ง 18 สาขาโดยตรง แล้วอัปเดตสัญญา ผู้เช่า และรถ เข้าระบบใหม่ทุกเช้า โดย<b>ไม่ทับ</b>งานที่ทำในระบบใหม่แล้ว (สัญญาที่ทำ/ต่อ/คืน/ยกเลิก/ยึดในระบบใหม่ รถที่โยกสาขา เคลม หรือติดตามยึด) · แบ่งทำเป็นรอบ ๆ เบื้องหลัง ใช้เวลารวมประมาณ 3–6 นาที</p>
+    <div class="row" style="flex-wrap:wrap"><button class="btn" onclick="lgSync()" ${run ? 'disabled' : ''}>${run ? 'กำลังดึงข้อมูล…' : 'ดึงข้อมูลตอนนี้'}</button>
     <button class="btn sec" onclick="lgSet({on:${!(d.on && d.scheduled)}})">${d.on && d.scheduled ? 'หยุดดึงข้อมูลทั้งหมด' : 'เปิดการดึงข้อมูลทุกวัน'}</button></div></div>
     <h2>ดึงล่าสุด</h2><div class="card small">${!d.last ? '<span class="muted">ยังไม่เคยดึงแบบอัปเดต</span>' : l.error ? `<div class="alert bad">${th(l.at)} ${esc(String(l.at).slice(11, 16))} น. ผิดพลาด: ${esc(l.error)}</div>` :
       `<div class="kv"><div>เวลา</div><div>${th(l.at)} ${esc(String(l.at).slice(11, 16))} น.</div><div>สัญญาใหม่</div><div>${l.contracts_added}</div><div>สัญญาที่อัปเดต</div><div>${l.contracts_updated}</div>
       <div>ระบบใหม่ดูแลแล้ว (ไม่ทับ)</div><div>${l.contracts_kept}</div><div>ลบออก (ไม่มีใน AppSheet แล้ว)</div><div>${l.contracts_removed}</div><div>ผู้เช่าใหม่</div><div>${l.customers_added}</div>
-      <div>รถใหม่</div><div>${l.vehicles_added} (รวม ${l.vehicles} คัน)</div><div>รายการให้ตรวจ</div><div>${l.review}</div></div>
+      <div>รถใหม่</div><div>${l.vehicles_added} (รวม ${l.vehicles} คัน)</div><div>รายการให้ตรวจ</div><div>${l.review}</div>
+      ${l.sec_read !== undefined ? `<div>เวลาที่ใช้</div><div>อ่านไฟล์ ${l.sec_read} วิ · ประมวลผล ${l.sec_merge} วิ · เขียน ${l.sec_write} วิ</div>` : ''}</div>
       <details class="mt"><summary>รายไฟล์</summary>${(l.files || []).map(f => `<div class="${/ไม่ได้/.test(f) ? 'err' : ''}">${esc(f)}</div>`).join('')}</details>`}</div>
     <h2>พื้นที่ที่เริ่มใช้ระบบใหม่จริงแล้ว</h2>
     <p class="hint">ติ๊กเมื่อพื้นที่นั้นเลิกใช้ AppSheet แล้ว ระบบจะไม่ดึงข้อมูลของพื้นที่นั้นจาก AppSheet อีก (ข้อมูลที่มีอยู่ไม่ถูกลบ)</p>
@@ -631,8 +635,8 @@ function lgRender() {
     <button class="btn block mt" onclick="lgSet({liveLocs:[...document.querySelectorAll('.lgloc:checked')].map(i=>i.value)})">บันทึกพื้นที่ที่เริ่มใช้จริง</button>`);
 }
 async function lgSync() {
-  try { const r = await busy('กำลังดึงข้อมูลจาก AppSheet 18 ไฟล์… (ประมาณ 1–3 นาที อย่าปิดหน้านี้)', api('syncLegacyNow'));
-    toast('ดึงแล้ว: สัญญาใหม่ ' + r.contracts_added + ' · อัปเดต ' + r.contracts_updated + ' · รถใหม่ ' + r.vehicles_added, 6000); S.today = null; go('legacy', null, false); } catch (e) { fail(e); }
+  try { const r = await busy('กำลังสั่งดึงข้อมูล…', api('syncLegacyNow'));
+    toast(r.msg || 'เริ่มดึงข้อมูลแล้ว', 6000); S.today = null; go('legacy', null, false); } catch (e) { fail(e); }
 }
 async function lgSet(d) { try { S.lg = await busy('กำลังบันทึก…', api('setLegacySync', d)); toast('บันทึกแล้ว'); lgRender(); } catch (e) { fail(e); } }
 
@@ -662,6 +666,7 @@ SCREENS.home = async () => {
   <h2>งานวันนี้</h2><div id="today" class="card"><div class="muted">กำลังโหลด…</div></div>`);
   try {
     const t = await api('getToday', S.loc); S.today = t; S.todayLoc = S.loc; renderNav();
+    if (!$('today')) return;   // ผู้ใช้เปลี่ยนหน้าไปแล้วระหว่างรอข้อมูล
     const row = (label, n, key, cls) => `<div class="stat" onclick="go('list','${key}')"><div>${label}</div><div class="num ${n ? cls : 'muted'}">${n}</div></div>`;
     const vc = t.vehicleCounts;
     if ($('actN')) $('actN').textContent = (vc['ให้เช่า'] || 0) + ' คัน';
@@ -679,7 +684,7 @@ SCREENS.home = async () => {
       (t.review.length ? row('สัญญาที่ต้องตรวจสอบ (จากการย้ายข้อมูล)', t.review.length, 'review', '') : '') +
       `<div class="small muted mt">รถ: ว่าง ${vc['ว่าง'] || 0} · ให้เช่า ${vc['ให้เช่า'] || 0} · จองแล้ว ${vc['จองแล้ว'] || 0} · ซ่อม ${vc['ส่งซ่อม'] || 0}</div>` +
       (may('reports') ? `<button class="btn sec block mt" onclick="go('dashboard',{branch:true})">&#x1F4CA; Dashboard สาขา ${esc(locName(S.loc))}</button>` : '');
-  } catch (e) { $('today').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; }
+  } catch (e) { if ($('today')) $('today').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; }
 };
 
 const LIST_TITLES = { remoteSigned: 'ลูกค้าเซ็นออนไลน์แล้ว รอผู้ให้เช่าเซ็น', incoming: 'รถที่โยกมา รอรับเข้าสาขา', waitingSign: 'รอผู้เช่าเซ็นสัญญา', expiring: 'สัญญาหมดใน 7 วัน', overdueReturn: 'หมดสัญญาแล้ว ยังไม่คืนรถ', cancelPending: 'ยกเลิกสัญญาแล้ว รถยังไม่คืน (ต้องนัดคืน/ส่งงานยึด)', review: 'สัญญาที่ต้องตรวจสอบ', approvals: 'คำขอยกเลิก รออนุมัติ' };
