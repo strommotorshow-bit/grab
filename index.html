@@ -10,6 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Grab Fleet">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230f766e%27/%3E%3Ctext x=%2732%27 y=%2742%27 font-size=%2728%27 font-family=%27Arial%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EGF%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -131,7 +133,13 @@
 <div id="navHost"></div>
 <div id="overlay"></div>
 
-<script>window.addEventListener('error',function(e){var a=document.getElementById('app');if(a&&!a.innerHTML)a.innerHTML='<div style="margin:16px;padding:12px;border-radius:10px;background:#fee2e2;color:#b91c1c">เปิดแอปไม่สำเร็จ: '+String(e.message).replace(/</g,'&lt;')+' (บรรทัด '+e.lineno+')<br>ลองรีเฟรชหน้า ถ้ายังไม่ได้ แจ้งผู้ดูแลระบบ</div>';});</script>
+<script>(function(){var sent=0,U='https:\/\/script.google.com/macros/s/AKfycbzmSCEzmWVFiQFFnC2srZ9Che7S4lu6Z1-LTekJ2E1svfk5Oz0gyzvToOM-0nMMs3x01A/exec';
+function rep(m,w,load){m=String(m||'');if(sent++>4||/SESSION_EXPIRED|เชื่อมต่อระบบไม่ได้|ResizeObserver/.test(m))return;var d={msg:m.slice(0,300),where:w||'',url:location.href,ua:navigator.userAgent,load:load?1:0};try{d.token=localStorage.getItem('gf_token')||''}catch(x){}
+try{if(window.google&&google.script&&google.script.run){google.script.run.logClientError(d)}else{fetch(U,{method:'POST',body:JSON.stringify({fn:'logClientError',args:[d]}),headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',keepalive:true}).catch(function(){})}}catch(x){}}
+window.__rep=rep;
+window.addEventListener('error',function(e){var a=document.getElementById('app'),blank=!!(a&&!a.innerHTML);if(blank)a.innerHTML='<div style="margin:16px;padding:12px;border-radius:10px;background:#fee2e2;color:#b91c1c">เปิดแอปไม่สำเร็จ: '+String(e.message).replace(/</g,'&lt;')+' (บรรทัด '+e.lineno+')<br>ลองรีเฟรชหน้า ถ้ายังไม่ได้ แจ้งผู้ดูแลระบบ (ระบบส่งรายงานให้ผู้ดูแลแล้ว)</div>';rep(e.message,String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno,blank)});
+window.addEventListener('unhandledrejection',function(e){var r=e.reason;rep('Promise: '+((r&&r.message)||r),'',false)});
+setTimeout(function(){var a=document.getElementById('app');if(a&&!a.innerHTML.replace(/\s/g,''))rep('หน้าแอปว่างเกิน 20 วินาทีหลังเปิด','watchdog',true)},20000);})();</script>
 <script>
 /* ===================== สถานะของแอป ===================== */
 // localStorage อาจใช้ไม่ได้ในบางเบราว์เซอร์ (บล็อกคุกกี้บุคคลที่สาม) จึงห่อด้วย try/catch
@@ -162,6 +170,10 @@ const locName = c => { const l = (S.boot ? S.boot.locations : []).find(x => x.co
 
 // เปิดจาก grab.stromthailand.com → เรียกระบบหลังบ้านด้วย fetch โดยไม่ส่งคุกกี้ Google (กันปัญหาล็อกอินหลายบัญชี)
 // เปิดจากลิงก์ script.google.com → ใช้ google.script.run เหมือนเดิม
+const APP_VER = '2026-12-07a';
+// หน้าผู้ช่วยถาม-ตอบข้อมูลบน Claude (เปิดในแท็บใหม่ ต้องล็อกอิน Claude และเชื่อม Google Drive)
+const AI_URL = 'https://claude.ai/artifact/WZ3vm8gcZC22vUyhxVbZMm';
+const aiItem = sub => `<a class="item" href="${AI_URL}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><div><div class="l1">&#x1F4AC; ถามผู้ช่วย Grab Fleet</div><div class="l2">${sub}</div></div><div>&#x2197;</div></a>`;
 const API_URL = 'https:\/\/script.google.com/macros/s/AKfycbzmSCEzmWVFiQFFnC2srZ9Che7S4lu6Z1-LTekJ2E1svfk5Oz0gyzvToOM-0nMMs3x01A/exec';
 const IN_GAS = typeof google !== 'undefined' && !!(google.script && google.script.run);
 const cleanErr = m => String(m || '').replace(/^(Error|Exception):\s*/, '');
@@ -177,8 +189,15 @@ async function callServer(fn, args) {
   if (!j.ok) throw new Error(cleanErr(j.error));
   return j.data;
 }
+// จำผลคำสั่งอ่านข้อมูลไว้ 30 วินาที (เปิดหน้าเดิมซ้ำได้ทันที) · ล้างทิ้งทุกครั้งที่มีการบันทึก
+const RCACHE = new Map(), RC_TTL = 30000;
+const READ_FN = /^(getBootstrap|getToday|getArrears|getDashboard|getDailyReport|getVehicleHistory|getPerms|getLegacyStatus|list[A-Z]|search$|findCustomer$)/;
+const clone = v => { try { return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)); } catch (e) { return v; } };
 function api(fn, ...args) {
-  return callServer(fn, [S.token, ...args]).catch(e => {
+  const rd = READ_FN.test(fn), key = fn + '|' + JSON.stringify(args);
+  if (rd) { const c = RCACHE.get(key); if (c && Date.now() - c.t < RC_TTL) return Promise.resolve(clone(c.v)); }
+  else RCACHE.clear();
+  return callServer(fn, [S.token, ...args]).then(v => { if (rd) RCACHE.set(key, { t: Date.now(), v: clone(v) }); else RCACHE.clear(); return v; }).catch(e => {
     if (/SESSION_EXPIRED/.test(e.message)) { toast('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่'); doLogout(true); }
     throw e;
   });
@@ -293,7 +312,7 @@ const NAV_OF = { home: 'home', list: 'home', search: 'home', contract: 'home',
   follow: 'follow', arrears: 'follow', seize: 'follow', debts: 'follow', abandon: 'follow',
   cars: 'cars', stock: 'cars', claims: 'cars', vhist: 'cars',
   reports: 'reports', report: 'reports', dashboard: 'reports',
-  more: 'more', active: 'home', users: 'more', password: 'more', legacy: 'more', packages: 'more' };
+  more: 'more', active: 'home', health: 'more', cleanup: 'more', syshealth: 'more', users: 'more', password: 'more', legacy: 'more', packages: 'more' };
 function navTabs() {
   return [['home', '&#x1F3E0;', 'หน้าแรก', true], ['follow', '&#x1F4DE;', 'ติดตาม', !can('VIEWER') || may('followup') || may('payment') || may('seize_record')], ['cars', '&#x1F6F5;', 'รถ', true],
     ['reports', '&#x1F4CA;', 'รายงาน', may('reports')]].filter(t => t[3]);
@@ -372,15 +391,28 @@ async function doLogin() {
 }
 async function doLogout(silent) {
   if (!silent) { try { await api('logout'); } catch (e) {} }
-  S.token = ''; S.user = null; S.today = null; S.loc = ''; S.history = []; S.cur = null; store.del('gf_token'); store.del('gf_loc'); closeModal(); renderNav(); renderLocBtn(); screenLogin();
+  S.token = ''; S.user = null; S.today = null; S.loc = ''; S.history = []; S.cur = null; store.del('gf_token'); store.del('gf_loc'); store.del('gf_boot'); RCACHE.clear(); closeModal(); renderNav(); renderLocBtn(); screenLogin();
+}
+function applyBoot(b) {
+  S.boot = b; S.user = b.user; S.allLocs = b.allLocations;
+  if (!b.locations.length) { show('<div class="alert bad mt">บัญชีนี้ยังไม่ได้รับสิทธิ์พื้นที่ใด ติดต่อผู้ดูแลระบบ</div>'); return; }
+  S.loc = store.get('gf_loc_' + S.user.username) || ''; S.history = []; S.cur = null; S.today = null; S.dash = null; S.dashF = null;
+  if (!b.locations.some(l => l.code === S.loc)) S.loc = b.locations.length === 1 ? b.locations[0].code : '';
+  S.loc ? home() : go('pickLoc', null, false);
 }
 async function boot() {
+  // เปิดแอปครั้งถัดไป: ใช้ข้อมูลตั้งต้นที่จำไว้ แสดงหน้าแรกทันที แล้วค่อยอัปเดตเบื้องหลัง
+  let cached = null; try { const c = JSON.parse(store.get('gf_boot') || 'null'); if (c && c.token === S.token) cached = c.b; } catch (e) { }
+  if (cached) {
+    applyBoot(cached);
+    callServer('getBootstrap', [S.token]).then(b => { store.set('gf_boot', JSON.stringify({ token: S.token, b: b })); S.boot = b; S.user = b.user; S.allLocs = b.allLocations; renderNav(); renderLocBtn(); })
+      .catch(e => { if (/SESSION_EXPIRED/.test(e.message)) { toast('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่'); doLogout(true); } });
+    return;
+  }
   try {
-    S.boot = await busy('กำลังโหลดข้อมูล…', api('getBootstrap')); S.user = S.boot.user; S.allLocs = S.boot.allLocations;
-    if (!S.boot.locations.length) { show('<div class="alert bad mt">บัญชีนี้ยังไม่ได้รับสิทธิ์พื้นที่ใด ติดต่อผู้ดูแลระบบ</div>'); return; }
-    S.loc = store.get('gf_loc_' + S.user.username) || ''; S.history = []; S.cur = null; S.today = null; S.dash = null; S.dashF = null;
-    if (!S.boot.locations.some(l => l.code === S.loc)) S.loc = S.boot.locations.length === 1 ? S.boot.locations[0].code : '';
-    S.loc ? home() : go('pickLoc', null, false);
+    const b = await busy('กำลังโหลดข้อมูล…', api('getBootstrap'));
+    store.set('gf_boot', JSON.stringify({ token: S.token, b: b }));
+    applyBoot(b);
   } catch (e) { if (!/หมดเวลา/.test(e.message)) screenLogin(); }
 }
 
@@ -430,16 +462,114 @@ SCREENS.reports = async () => {
     ${hubTile('&#x1F4CA;', 'Dashboard สาขา', "go('dashboard',{branch:true})", '', locName(S.loc))}
     ${S.boot.locations.length > 1 ? hubTile('&#x1F5FA;', 'Dashboard รวมทุกสาขา', "go('dashboard',{})", '', 'เทียบทุกสาขา') : ''}
     ${hubTile('&#x2705;', 'คำขอยกเลิก รออนุมัติ', "go('list','approvals')", (t.approvals || []).length || '', '')}
-  </div>`);
+  </div><div class="mt">${aiItem('ถามตัวเลขที่ไม่มีในรายงาน เช่น ยอดค้างแยกตามสาขา · ใครตามงานมากที่สุดสัปดาห์นี้')}</div>`);
 };
 SCREENS.more = () => {
   setHeader('ตั้งค่าระบบ', locName(S.loc), true); setBar('');
   show(`<div class="card mt"><b>${esc(S.user.display_name)}</b><div class="small muted">${esc(S.user.username)} · ${esc(S.user.role)} · พื้นที่ ${esc(locName(S.loc))}</div></div>
+    ${can('ADMIN') ? `<div class="item" onclick="go('health')"><div><div class="l1">&#x1FA7A; สุขภาพข้อมูล</div><div class="l2">รายการข้อมูลที่ควรแก้ก่อนใช้งานจริง เช่น สัญญาซ้อน รถผิดสาขา เลขบัตรผิด</div></div><div>›</div></div>
+    <div class="item" onclick="go('syshealth')"><div><div class="l1">&#x1F6A6; สถานะระบบ ${(S.boot.health || []).length ? `<span class="pill bad">${S.boot.health.length}</span>` : ''}</div><div class="l2">งานอัตโนมัติ และข้อผิดพลาดที่ผู้ใช้เจอบนหน้าแอป</div></div><div>›</div></div>` : ''}
     ${can('ADMIN') ? `<div class="item" onclick="go('legacy')"><div><div class="l1">ข้อมูลจาก AppSheet</div><div class="l2">ดึงสัญญา/รถจาก AppSheet เข้าระบบอัตโนมัติทุกวัน จนกว่าจะเริ่มใช้จริง</div></div><div>›</div></div>` : ''}
     ${may('packages') ? `<div class="item" onclick="go('packages')"><div><div class="l1">แพ็กเกจและราคาค่าเช่า</div><div class="l2">ตั้งค่าเช่ารายวันและเงินมัดจำ แยกตามสาขา รุ่น และระยะเวลา</div></div><div>›</div></div>` : ''}
     ${can('ADMIN') ? `<div class="item" onclick="go('users')"><div><div class="l1">จัดการผู้ใช้</div><div class="l2">เพิ่มเจ้าหน้าที่ กำหนดสิทธิ์และพื้นที่ รีเซ็ตรหัสผ่าน</div></div><div>›</div></div>` : ''}
     <div class="item" onclick="go('password')"><div><div class="l1">เปลี่ยนรหัสผ่าน</div></div><div>›</div></div>
+    ${aiItem('เปิดใน Claude · ต้องมีบัญชี Claude ขององค์กร และเชื่อม Google Drive ด้วยบัญชีที่เปิดชีตของระบบได้')}
     <button class="btn bad block mt" onclick="doLogout()">ออกจากระบบ</button>`);
+};
+
+/* ===================== สุขภาพข้อมูล / สถานะระบบ (แอดมิน) ===================== */
+SCREENS.health = async () => {
+  setHeader('สุขภาพข้อมูล', 'ตรวจทุกสาขา', true); setBar('');
+  show('<p class="muted mt">กำลังตรวจข้อมูลทั้งระบบ… ใช้เวลาประมาณ 10–30 วินาที</p>');
+  try { S.dh = await api('getDataHealth'); S.dhLoc = S.dhLoc || 'ALL'; dhRender(); } catch (e) { show(`<div class="alert bad mt">${esc(e.message)}</div>`); }
+};
+function dhRender() {
+  const L = S.dhLoc, f = it => L === 'ALL' || it.location_code === L;
+  const G = S.dh.groups.map(g => Object.assign({}, g, { its: g.items.filter(f) }));
+  const total = G.reduce((a, g) => a + g.its.length, 0);
+  show(`<div class="item mt" onclick="go('cleanup')" style="background:var(--pri-bg)"><div><div class="l1">&#x1F9F9; ผู้ช่วยเคลียร์ข้อมูล</div><div class="l2">ระบบวิเคราะห์สัญญาที่สถานะไม่ชัด/ซ้อนกัน แล้วเสนอวิธีแก้ให้ ติ๊กเลือกแล้วกดใช้ได้ทีเดียว</div></div><div>›</div></div>
+  <div class="card"><b>${total ? 'พบ ' + total + ' รายการที่ควรแก้ก่อนใช้งานจริง' : 'ไม่พบข้อมูลที่ต้องแก้ &#x1F389;'}</b><div class="small muted">ตรวจเมื่อ ${esc(S.dh.at.replace('T', ' ').slice(0, 16))} · แตะหัวข้อเพื่อดูรายการ แตะรายการเพื่อเปิดสัญญา/รถ</div></div>
+  <div class="chips"><span class="chip ${L === 'ALL' ? 'on' : ''}" onclick="S.dhLoc='ALL';dhRender()">ทุกสาขา</span>${S.boot.locations.map(l => `<span class="chip ${L === l.code ? 'on' : ''}" onclick="S.dhLoc='${esc(l.code)}';dhRender()">${esc(l.name)}</span>`).join('')}</div>
+  ${G.map(g => `<div class="card"><div class="stat" style="border:0" onclick="S.dhOpen=S.dhOpen==='${g.key}'?'':'${g.key}';dhRender()"><div><b>${esc(g.title)}</b><div class="small muted">${esc(g.hint)}</div></div><div class="num ${g.its.length ? 'bad' : 'muted'}">${g.its.length}</div></div>
+    ${S.dhOpen === g.key ? (g.its.map(dhItem).join('') || '<p class="muted">ไม่มีรายการ</p>') + (g.count > g.items.length ? `<p class="small muted">แสดง ${g.items.length} จาก ${g.count} รายการ</p>` : '') : ''}</div>`).join('')}
+  <p class="small muted">หมายเหตุ: สัญญาที่ป้าย AppSheet ยังดึงข้อมูลจาก AppSheet ทุกเช้า — ถ้าแก้สถานะในแอปนี้ ระบบจะหยุดดึงทับสัญญาฉบับนั้นให้อัตโนมัติ ส่วนชื่อ/เลขบัตรผู้เช่าให้แก้ที่ AppSheet</p>
+  <button class="btn sec block mt" onclick="go('health',null,false)">ตรวจใหม่</button>`);
+}
+const dhItem = it => it.contract_id
+  ? `<div class="item" onclick="go('contract','${esc(it.contract_id)}')"><div><div class="l1">${esc(it.contract_id)} ${pill(it.status, C_PILL)} ${it.legacy ? '<span class="pill">AppSheet</span>' : ''}</div><div class="l2">${esc(it.name || '-')} · ${esc(it.plate || it.vin || 'ไม่มีรถ')} · ${esc(locName(it.location_code) || it.location_code || '')}</div><div class="l2" style="color:var(--bad)">${esc(it.why || '')}</div></div><div>›</div></div>`
+  : `<div class="item" onclick="go('search','${esc(it.vin)}')"><div><div class="l1">${esc(it.plate || 'ไม่มีทะเบียน')} · ${esc(it.model || '')}</div><div class="l2">${esc(it.vin)} · ${esc(locName(it.location_code) || it.location_code || '')}</div><div class="l2" style="color:var(--bad)">${esc(it.why || '')}</div></div><div>›</div></div>`;
+/* ---------- ผู้ช่วยเคลียร์ข้อมูล ---------- */
+const CP_CONF = { high: ['ok', 'มั่นใจสูง'], medium: ['warn', 'ควรดูก่อน'], low: ['bad', 'ต้องถามสาขา'], block: ['bad', 'แก้ไม่ได้'] };
+SCREENS.cleanup = async () => {
+  setHeader('ผู้ช่วยเคลียร์ข้อมูล', 'ตรวจทุกสาขา', true); setBar('');
+  show('<p class="muted mt">กำลังวิเคราะห์ข้อมูลทั้งระบบ… ใช้เวลาประมาณ 10–30 วินาที</p>');
+  try {
+    S.cp = await api('getCleanupPlan'); S.cpSel = {}; S.cpLoc = S.cpLoc || 'ALL';
+    S.cp.groups.forEach(g => g.items.forEach(it => { if (it.to && it.conf === 'high') S.cpSel[it.contract_id] = true; }));
+    cpRender();
+  } catch (e) { show(`<div class="alert bad mt">${esc(e.message)}</div>`); }
+};
+const cpVisible = () => S.cp.groups.filter(g => S.cpLoc === 'ALL' || g.location_code === S.cpLoc);
+const cpSelected = () => { const out = []; cpVisible().forEach(g => g.items.forEach(it => { if (it.to && it.conf !== 'block' && S.cpSel[it.contract_id]) out.push(it); })); return out; };
+function cpBar() { const n = cpSelected().length; setBar(n ? `<button class="btn" onclick="cpConfirm()">ใช้ข้อเสนอที่เลือก (${n})</button>` : ''); }
+function cpPick(mode) { cpVisible().forEach(g => g.items.forEach(it => { if (it.to && it.conf !== 'block') S.cpSel[it.contract_id] = mode === 'all' ? true : mode === 'high' ? it.conf === 'high' : false; })); cpRender(); }
+function cpRender() {
+  const G = cpVisible(), L = S.cpLoc, nItems = G.reduce((a, g) => a + g.items.filter(it => it.to).length, 0);
+  const dt = d => d ? th(d) : '-';
+  show(`<div class="card mt"><b>ข้อเสนอ ${nItems} รายการ</b> ใน ${G.length} เคส
+    <div class="small muted">ระบบยังไม่แก้อะไรจนกว่าจะกดปุ่มด้านล่าง · รายการ "มั่นใจสูง" ติ๊กไว้ให้แล้ว · ทุกการแก้บันทึกประวัติไว้ในสัญญา และระบบจะหยุดดึงข้อมูล AppSheet ทับสัญญาที่แก้แล้ว</div>
+    <div class="row mt"><button class="btn sec" onclick="cpPick('high')">เลือกเฉพาะมั่นใจสูง</button><button class="btn sec" onclick="cpPick('all')">เลือกทั้งหมด</button><button class="btn sec" onclick="cpPick('none')">ล้าง</button></div></div>
+  <div class="chips"><span class="chip ${L === 'ALL' ? 'on' : ''}" onclick="S.cpLoc='ALL';cpRender()">ทุกสาขา</span>${S.boot.locations.map(l => `<span class="chip ${L === l.code ? 'on' : ''}" onclick="S.cpLoc='${esc(l.code)}';cpRender()">${esc(l.name)}</span>`).join('')}</div>
+  ${G.map(g => `<div class="card"><div class="l1"><b>${g.type === 'dup' ? '&#x1F501; รถคันเดียวมีหลายสัญญา' : '&#x2753; สถานะไม่ชัด'}</b> · ${esc(g.plate || 'ไม่มีทะเบียน')} <span class="small muted">${esc(g.vin || '')} · ${esc(locName(g.location_code) || g.location_code || '')}</span></div>
+    ${g.items.map(it => `<div class="stat" style="display:block;cursor:default">
+      <label style="display:flex;gap:10px;align-items:flex-start;cursor:${it.to && it.conf !== 'block' ? 'pointer' : 'default'}">
+        ${it.to && it.conf !== 'block' ? `<input type="checkbox" style="width:22px;height:22px;margin-top:2px" ${S.cpSel[it.contract_id] ? 'checked' : ''} onchange="S.cpSel['${esc(it.contract_id)}']=this.checked;cpBar()">` : '<span style="width:22px"></span>'}
+        <span style="flex:1"><span class="l1"><a href="#" onclick="event.preventDefault();go('contract','${esc(it.contract_id)}')">${esc(it.contract_id)}</a> · ${esc(it.name || '-')}${it.nid4 ? ` <span class="small muted">(บัตร …${esc(it.nid4)})</span>` : ''}</span>
+        <span class="l2" style="display:block">${dt(it.start)} – ${dt(it.end)} · ${pill(it.status, C_PILL)}${it.to ? ` → ${pill(it.to, C_PILL)}` : ' <span class="small muted">(คงเดิม)</span>'} <span class="pill ${CP_CONF[it.conf][0]}">${CP_CONF[it.conf][1]}</span></span>
+        <span class="small" style="display:block;color:var(--mute)">${esc(it.why)}${it.block ? ' · <b style="color:var(--bad)">' + esc(it.block) + '</b>' : ''}</span></span></label></div>`).join('')}</div>`).join('') || '<p class="muted mt">ไม่มีรายการที่ต้องเคลียร์ &#x1F389;</p>'}`);
+  cpBar();
+}
+function cpConfirm() {
+  const sel = cpSelected(); if (!sel.length) return;
+  const cnt = {}; sel.forEach(it => cnt[it.to] = (cnt[it.to] || 0) + 1);
+  modal(`<h2 style="margin-top:0">ยืนยันแก้สถานะ ${sel.length} สัญญา</h2>
+    <div class="kv">${Object.keys(cnt).map(k => `<div>→ ${esc(k)}</div><div>${cnt[k]} ฉบับ</div>`).join('')}</div>
+    <p class="hint mt">รถจะถูกปรับสถานะตามสัญญาที่ถือรถอยู่ ทุกรายการบันทึกเหตุผลไว้ในประวัติสัญญา ถ้าแก้ผิดแก้กลับได้จากหน้าสัญญา (ปุ่ม "แก้สถานะสัญญา")</p>
+    <div class="row mt"><button class="btn sec" onclick="closeModal()">ยกเลิก</button><button class="btn" onclick="closeModal();cpApply()">ยืนยัน</button></div>`);
+}
+async function cpApply() {
+  const sel = cpSelected().map(it => ({ contract_id: it.contract_id, to: it.to, why: it.why }));
+  // ส่งเป็นชุดตามรถ: ฉบับในเคสเดียวกันต้องอยู่ชุดเดียวกัน (ปิดฉบับเก่าก่อนตั้งฉบับที่ถือรถ)
+  const byVin = {}; cpSelected().forEach(it => (byVin[it.vin || it.contract_id] = byVin[it.vin || it.contract_id] || []).push(sel.find(x => x.contract_id === it.contract_id)));
+  const batches = []; let cur = [];
+  Object.keys(byVin).forEach(k => { if (cur.length + byVin[k].length > 25 && cur.length) { batches.push(cur); cur = []; } cur = cur.concat(byVin[k]); });
+  if (cur.length) batches.push(cur);
+  const res = [];
+  try {
+    for (let i = 0; i < batches.length; i++) {
+      const r = await busy(`กำลังแก้สถานะ… ชุดที่ ${i + 1}/${batches.length}`, api('applyCleanup', batches[i]));
+      res.push(...r);
+    }
+  } catch (e) { fail(e); }
+  S.today = null;
+  const bad = res.filter(r => !r.ok);
+  modal(`<h2 style="margin-top:0">แก้แล้ว ${res.length - bad.length} จาก ${sel.length} สัญญา</h2>
+    ${bad.length ? `<p class="hint">แก้ไม่ได้ ${bad.length} รายการ:</p>` + bad.map(b => `<div class="alert bad">${esc(b.contract_id)}: ${esc(b.error)}</div>`).join('') : '<div class="alert ok">สำเร็จทั้งหมด</div>'}
+    <button class="btn block mt" onclick="closeModal();go('cleanup',null,false)">วิเคราะห์ใหม่</button>`);
+}
+SCREENS.syshealth = async () => {
+  setHeader('สถานะระบบ', '', true); setBar('');
+  show('<p class="muted mt">กำลังตรวจ…</p>');
+  try {
+    const h = await api('getSystemHealth'); S.boot.health = h.probs; store.set('gf_boot', JSON.stringify({ token: S.token, b: S.boot }));
+    const ago = a => { if (!a) return '-'; const m = Math.max(0, Math.round((Date.now() - new Date(/[zZ+]/.test(a.slice(19)) ? a : a + '+07:00').getTime()) / 60000)); return m < 60 ? m + ' นาทีที่แล้ว' : m < 1440 ? Math.round(m / 60) + ' ชม.ที่แล้ว' : Math.round(m / 1440) + ' วันที่แล้ว'; };
+    show(`${h.probs.length ? h.probs.map(p => `<div class="alert bad mt">&#x26A0;&#xFE0F; ${esc(p.msg)}</div>`).join('') : '<div class="alert ok mt">&#x2705; ระบบทำงานปกติ</div>'}
+    ${h.monitor ? '' : '<div class="alert warn mt">ยังไม่ได้เปิดการตรวจอัตโนมัติทุก 15 นาที</div>'}
+    <h2>งานอัตโนมัติ</h2><div class="card">${h.jobs.map(j => `<div class="stat" style="cursor:default"><div>${esc(j.label)}<div class="small muted">${!j.scheduled ? 'ไม่ได้ตั้งเวลา' : j.last ? 'ล่าสุด ' + ago(j.last.at) + ' · ใช้เวลา ' + Math.round(j.last.ms / 1000) + ' วิ' : 'ยังไม่มีประวัติ (เริ่มเก็บตั้งแต่วันนี้)'}</div>${j.last && !j.last.ok ? `<div class="small" style="color:var(--bad)">${esc(j.last.err)}</div>` : ''}</div><div>${!j.scheduled ? '–' : !j.last ? '…' : j.last.ok ? '&#x2705;' : '&#x274C;'}</div></div>`).join('')}</div>
+    <h2>ข้อผิดพลาดบนหน้าแอป (ล่าสุด)</h2><div class="card">${h.errors.map(e => `<div class="stat" style="cursor:default;display:block"><div class="small muted">${esc(e.at.replace('T', ' ').slice(0, 16))} · ${esc(e.user || 'ไม่ได้ล็อกอิน')}${e.load ? ' · <b style="color:var(--bad)">เปิดแอปไม่สำเร็จ</b>' : ''}</div><div>${esc(e.msg)}</div><div class="small muted">${esc(e.where || '')} · ${esc((e.ua || '').replace(/^Mozilla\/5\.0 /, '').slice(0, 90))}</div></div>`).join('') || '<p class="muted">ไม่มี</p>'}</div>
+    <p class="small muted">เวอร์ชันหน้าเว็บ ${APP_VER}</p>
+    <button class="btn sec block mt" onclick="go('syshealth',null,false)">ตรวจใหม่</button>`);
+  } catch (e) { show(`<div class="alert bad mt">${esc(e.message)}</div>`); }
 };
 
 /* ===================== แพ็กเกจ / ราคา ===================== */
@@ -519,7 +649,8 @@ function setLoc(c, next) { S.loc = c; S.today = null; saveLoc_(c); if (next) { S
 /* ===================== หน้าหลัก ===================== */
 SCREENS.home = async () => {
   setHeader('Grab Fleet', 'พื้นที่ ' + locName(S.loc), false); setBar('');
-  show(`<div class="card mt"><input id="q" placeholder="ค้นหา: ทะเบียน / VIN / GRAB NO. / ชื่อ / เบอร์ / เลขสัญญา" onkeydown="if(event.key==='Enter')go('search',this.value)"></div>
+  const hp = can('ADMIN') ? (S.boot.health || []) : [];
+  show((hp.length ? `<div class="alert bad mt" style="cursor:pointer" onclick="go('syshealth')">&#x26A0;&#xFE0F; ระบบมีปัญหา ${hp.length} เรื่อง: ${esc(hp[0].msg)} — แตะเพื่อดู</div>` : '') + `<div class="card mt"><input id="q" placeholder="ค้นหา: ทะเบียน / VIN / GRAB NO. / ชื่อ / เบอร์ / เลขสัญญา" onkeydown="if(event.key==='Enter')go('search',this.value)"></div>
   ${may('contract') || may('return') ? `<div class="grid">
     ${may('contract') ? `<div class="tile big" onclick="startNew()"><span class="ic">&#x1F4DD;</span>สัญญาใหม่</div>
     <div class="tile big" onclick="startRenew()"><span class="ic">&#x1F501;</span>ต่อสัญญา</div>` : ''}
@@ -527,6 +658,7 @@ SCREENS.home = async () => {
     <div class="tile big" onclick="startCancel()"><span class="ic">⛔</span>ยกเลิกสัญญา</div>` : ''}
   </div>` : ''}
   <div class="item mt" onclick="go('active')"><div><div class="l1">&#x1F4CB; สัญญาที่ใช้งาน</div><div class="l2">สัญญาที่รถยังอยู่กับผู้เช่า — ดูรายละเอียด เอกสาร ประวัติ</div></div><div><span id="actN" class="pill"></span> ›</div></div>
+  ${aiItem('พิมพ์ถามได้เลย เช่น วันนี้โทรต่อสัญญาไปกี่คน · ใครรับรถรอบล่าสุด (เปิดใน Claude)')}
   <h2>งานวันนี้</h2><div id="today" class="card"><div class="muted">กำลังโหลด…</div></div>`);
   try {
     const t = await api('getToday', S.loc); S.today = t; S.todayLoc = S.loc; renderNav();
@@ -1958,6 +2090,7 @@ if (IN_GAS) {
   // ลิงก์เซ็นสัญญาของลูกค้า: ...exec?sign=xxxx
   try { google.script.url.getLocation(loc => startWith(loc && loc.parameter && loc.parameter.sign)); } catch (e) { startWith(null); }
 } else {
+  if ('serviceWorker' in navigator && /stromthailand\.com$/.test(location.hostname)) navigator.serviceWorker.register('/sw.js').catch(() => {});
   // grab.stromthailand.com/sign/<รหัส> หรือ ?sign=<รหัส>
   const p = location.pathname.replace(/^\/+|\/+$/g, ''), m = p.match(/^sign\/([A-Za-z0-9_-]{8,80})$/);
   const q = new URLSearchParams(location.search).get('sign');
